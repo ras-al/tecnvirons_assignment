@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Tecnvirons AI Chat</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            max-width: 800px;
+            margin: 2rem auto;
+            padding: 0 1rem;
+        }
+
+        #chat-box {
+            border: 1px solid #ccc;
+            height: 400px;
+            overflow-y: scroll;
+            padding: 10px;
+            margin-bottom: 10px;
+            background: #f9f9f9;
+        }
+
+        .message {
+            margin-bottom: 10px;
+        }
+
+        .user {
+            color: blue;
+            font-weight: bold;
+        }
+
+        .ai {
+            color: green;
+        }
+
+        .system {
+            color: gray;
+            font-style: italic;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Realtime AI Session</h1>
+    <div id="status">Status: Disconnected</div>
+    <div id="chat-box"></div>
+    <input type="text" id="messageInput" placeholder="Type a message..." style="width: 70%;" disabled>
+    <button id="sendBtn" disabled>Send</button>
+    <button id="connectBtn">Connect</button>
+
+    <script>
+        let ws;
+        const sessionId = crypto.randomUUID();
+
+        const statusDiv = document.getElementById('status');
+        const chatBox = document.getElementById('chat-box');
+        const input = document.getElementById('messageInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const connectBtn = document.getElementById('connectBtn');
+        let currentAiMessageDiv = null;
+
+        connectBtn.onclick = () => {
+            ws = new WebSocket(`ws://localhost:8000/ws/session/${sessionId}`);
+
+            ws.onopen = () => {
+                statusDiv.innerText = `Status: Connected (Session: ${sessionId})`;
+                input.disabled = false;
+                sendBtn.disabled = false;
+                connectBtn.disabled = true;
+            };
+
+            ws.onmessage = (event) => {
+                const text = event.data;
+
+                if (text === "AI_START") {
+                    currentAiMessageDiv = document.createElement('div');
+                    currentAiMessageDiv.className = 'message ai';
+                    currentAiMessageDiv.innerHTML = "<strong>AI:</strong> ";
+                    chatBox.appendChild(currentAiMessageDiv);
+                } else if (text === "AI_END") {
+                    currentAiMessageDiv = null;
+                    chatBox.scrollTop = chatBox.scrollHeight;
+                } else if (text.startsWith("[System")) {
+                    const sysDiv = document.createElement('div');
+                    sysDiv.className = 'message system';
+                    sysDiv.textContent = text;
+                    chatBox.appendChild(sysDiv);
+                } else {
+                    if (currentAiMessageDiv) {
+                        currentAiMessageDiv.innerHTML += text;
+                        chatBox.scrollTop = chatBox.scrollHeight;
+                    }
+                }
+            };
+
+            ws.onclose = () => {
+                statusDiv.innerText = "Status: Disconnected (Generating Summary...)";
+                input.disabled = true;
+                sendBtn.disabled = true;
+            };
+        };
+
+        sendBtn.onclick = () => sendMessage();
+        input.addEventListener("keypress", (e) => { if (e.key === "Enter") sendMessage(); });
+
+        function sendMessage() {
+            const text = input.value;
+            if (!text) return;
+            const userDiv = document.createElement('div');
+            userDiv.className = 'message user';
+            userDiv.innerHTML = `<strong>You:</strong> ${text}`;
+            chatBox.appendChild(userDiv);
+            ws.send(text);
+            input.value = '';
+        }
+    </script>
+</body>
+
+</html>
